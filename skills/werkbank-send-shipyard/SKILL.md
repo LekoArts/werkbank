@@ -7,17 +7,22 @@ description: Hand work to Mastra Factory (the Shipyard bot in Slack) as drafts t
 
 `werkbank factory draft` saves a message as a **draft**. Nothing is posted.
 The user reads each draft in the Werkbank Inbox's Factory tab and sends it
-with `y`; it then posts to Slack mentioning Shipyard, and each message starts
-one Factory session that works on its own.
+with `y`. The channel then gets a short message mentioning Shipyard with your
+TL;DR and a 🧵, and the full draft goes into that message's thread. Together
+they start one Factory session that works on its own.
 
 ## The command
 
 ```sh
 WERKBANK="$(herdr plugin list | sed -n 's/^- werkbank .*\[local:\(.*\)\]$/\1/p')/target/release/werkbank"
-"$WERKBANK" factory draft <<'MSG'
+"$WERKBANK" factory draft --tldr "One or two sentences: what Factory should do." <<'MSG'
 …the message…
 MSG
 ```
+
+- `--tldr` is required: one or two plain sentences, at most 300 characters,
+  saying what to do (e.g. "Cut `@mastra/core`'s bundle size by moving the
+  OTel exporters to a subpath."). It is all the channel shows.
 
 - Quote the heredoc delimiter (`<<'MSG'`) so the shell leaves `$`, backticks
   and quotes in the message alone.
@@ -30,11 +35,12 @@ MSG
 ## Change or remove a draft
 
 ```sh
-"$WERKBANK" factory list            # id  from <checkout>  <first line>
+"$WERKBANK" factory list            # id  from <checkout>  <TL;DR>
 "$WERKBANK" factory show <id>       # the full text
 "$WERKBANK" factory edit <id> <<'MSG'
 …the whole new message…
 MSG
+"$WERKBANK" factory edit <id> --tldr "New TL;DR."   # keeps the text
 "$WERKBANK" factory delete <id>
 ```
 
@@ -47,14 +53,15 @@ MSG
 
 ## Hard limits
 
-- **3000 characters**, counted as Slack does: the bot mention is added in
-  front, `&` `<` `>` count as `&amp;` `&lt;` `&gt;`, an emoji counts as two.
+- **3000 characters** for the message, counted as Slack does: `&` `<` `>`
+  count as `&amp;` `&lt;` `&gt;`, an emoji counts as two, a URL two more.
   Over the limit the command refuses and says how much to cut. Cut words, not
   facts: drop pleasantries, restated context and long logs first.
 - **One task per draft.** One draft is one Factory session and usually one
   PR. Unrelated tasks go in separate drafts; small related fixes that belong
   in one PR may share one.
 - **Plain URLs only.** `<url|text>` links are escaped and show as text.
+  `@name` never becomes a Slack mention, so `@mastra/core` is safe.
   Slack mrkdwn works: `*bold*`, `_italic_`, `` `code` ``, ``` blocks ```, `- ` lists.
 - **No secrets, tokens, home paths or usernames.** The message lands in a
   shared Slack channel.
@@ -107,6 +114,6 @@ Repo: owner/name (base: main)
    Leave out a section that would be empty. Say what you are unsure of
    instead of guessing; Factory can investigate.
 4. **Draft** each one with the command above.
-5. **Report** to the user: how many drafts, the goal line of each, and that
+5. **Report** to the user: how many drafts, the TL;DR of each, and that
    they wait in the Inbox's Factory tab (`4`, then `⏎` to read, `y` to send,
    `d` to discard).

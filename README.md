@@ -136,28 +136,34 @@ last line. The signature appears as a small line under the
 Slack message; set `""` to drop it.
 
 Slack refuses a message body over 3000 characters, counted with the mention
-and with `&` `<` `>` escaped. Werkbank refuses it first.
+and with `&` `<` `>` escaped. Werkbank refuses it first. Werkbank posts every
+message verbatim, so `@mastra/core` stays text instead of mentioning a Slack
+group; only the Factory mention and bare URLs become links.
 
 ### Agent drafts
 
 An agent can hand work to Factory without posting anything itself:
 
 ```sh
-<plugin dir>/target/release/werkbank factory draft <<'MSG'
+<plugin dir>/target/release/werkbank factory draft --tldr "One or two sentences." <<'MSG'
 …one self-contained task…
 MSG
 ```
 
+When you send it, the channel gets only the mention, the TL;DR and 🧵, and the
+task goes in as the first reply in that message's thread, so a long task
+doesn't fill the channel. Factory reads the whole thread as one session.
+
 The command prints the draft's id. `factory list` shows every draft with its
-id, `factory show ID` prints one, `factory edit ID` replaces its text from
-stdin, and `factory delete ID` removes it. If an agent edits or deletes a
+id and TL;DR, `factory show ID` prints one, `factory edit ID` replaces its
+text from stdin (`--tldr` its TL;DR), and `factory delete ID` removes it. If an agent edits or deletes a
 draft you have open, its preview closes, so you never send text you didn't
 read.
 
 The draft waits in the Factory tab until you send it, or press `d` on it to
 discard it. A message over the
-3000-character limit is refused, with how much to cut. The draft is escaped
-whole, so it can't ping `@channel` or hide a link. Drafts live in
+3000-character limit, or a TL;DR over 300, is refused, with how much to cut.
+The draft is escaped whole, so it can't ping `@channel` or hide a link. Drafts live in
 `<config dir>/factory-drafts/`; outside Herdr's plugin context the command
 asks `herdr plugin config-dir werkbank` where that is.
 

@@ -1713,11 +1713,20 @@ impl<R: Runner> Actions<R> {
                         "SLACK_USER_TOKEN or SLACK_CHANNEL not set — see README"
                     )),
                     Some(slack) => guard().and_then(|()| {
-                        slack.post_message(
-                            &self.herdr.runner,
-                            &message.body,
-                            message.signature.as_deref(),
-                        )
+                        let runner = &self.herdr.runner;
+                        let sig = message.signature.as_deref();
+                        let ts = slack.post_message(runner, &message.body, sig, None)?;
+                        let Some(thread) = &message.thread else {
+                            return Ok(());
+                        };
+                        slack
+                            .post_message(runner, thread, None, Some(&ts))
+                            .map(drop)
+                            .map_err(|e| {
+                                anyhow::anyhow!(
+                                    "posted the TL;DR, but not the task in its thread ({e:#}); paste the draft there yourself, then discard it"
+                                )
+                            })
                     }),
                 };
                 let serial = self.factory_sent.map_or(0, |r| r.0) + 1;
@@ -3410,6 +3419,7 @@ pub(crate) mod tests {
         crate::features::factory::prompt::Message {
             body: body.into(),
             signature: Some("sig".into()),
+            thread: None,
         }
     }
 
@@ -3427,7 +3437,7 @@ pub(crate) mod tests {
     #[test]
     fn factory_send_posts_once_and_reports_success() {
         let mut a = slack_actions();
-        let argv = crate::integrations::slack::post_argv("C0000000001", "hi", Some("sig"));
+        let argv = crate::integrations::slack::post_argv("C0000000001", "hi", Some("sig"), None);
         a.herdr.runner.ok(
             &refs(&argv),
             None,
@@ -3440,10 +3450,57 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_threaded_message_posts_the_task_under_the_tldr() {
+        use crate::integrations::slack::post_argv;
+        let ok = include_str!("../../../tests/fixtures/slack/ok.json");
+        let message = crate::features::factory::prompt::Message {
+            thread: Some("the whole task".into()),
+            ..msg("tldr 🧵")
+        };
+        let mut a = slack_actions();
+        let parent = post_argv("C0000000001", "tldr 🧵", Some("sig"), None);
+        let reply = post_argv(
+            "C0000000001",
+            "the whole task",
+            None,
+            Some("1794500000.000100"),
+        );
+        a.herdr.runner.ok(&refs(&parent), None, ok);
+        a.herdr.runner.ok(&refs(&reply), None, ok);
+        a.handle(Command::FactorySend {
+            message: message.clone(),
+        });
+        assert_eq!(a.factory_sent, Some((1, true)));
+        let calls = a.herdr.runner.calls();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[1].argv, reply);
+
+        let mut a = slack_actions();
+        a.herdr.runner.ok(&refs(&parent), None, ok);
+        a.herdr.runner.ok(
+            &refs(&reply),
+            None,
+            include_str!("../../../tests/fixtures/slack/error.json"),
+        );
+        a.handle(Command::FactorySend { message });
+        assert_eq!(a.factory_sent, Some((1, false)), "the draft is kept");
+        let notice = a.notice.unwrap();
+        assert!(
+            notice.contains("posted the TL;DR") && notice.contains("not_in_channel"),
+            "{notice}"
+        );
+        assert!(!notice.contains("whole task"));
+    }
+
+    #[test]
     fn factory_send_failures_and_missing_config_say_why_without_the_text() {
         let mut a = slack_actions();
-        let argv =
-            crate::integrations::slack::post_argv("C0000000001", "secret-ish text", Some("sig"));
+        let argv = crate::integrations::slack::post_argv(
+            "C0000000001",
+            "secret-ish text",
+            Some("sig"),
+            None,
+        );
         a.herdr.runner.ok(
             &refs(&argv),
             None,

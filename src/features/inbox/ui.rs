@@ -416,6 +416,7 @@ impl App {
             message: Message {
                 body,
                 signature: None,
+                thread: None,
             },
             scroll: 0,
             batch: false,
@@ -667,7 +668,7 @@ impl App {
                     FactoryRow::Draft(d) => {
                         let d = (*d).clone();
                         if self.factory_ready() {
-                            let message = self.factory.compose_draft(&d.text);
+                            let message = self.factory.compose_draft(&d.text, d.tldr.as_deref());
                             self.confirm_slack(message, false, Some(d));
                         }
                         return None;
@@ -2432,9 +2433,10 @@ pub fn help_lines(tab: Tab, herdr: &[(String, String)]) -> Vec<Line<'static>> {
             &[
                 "Prompts for Factory, posted to Slack as you. Drafts come first:",
                 "messages agents saved with `werkbank factory draft`, and can edit",
-                "or delete. Message lets you write your own. Prompts about an issue",
-                "or PR ask for its URL. Every post shows the exact text first and",
-                "only goes out on y.",
+                "or delete. A draft posts its TL;DR to the channel and the task in",
+                "its thread. Message lets you write your own. Prompts about an",
+                "issue or PR ask for its URL. Every post shows the exact text",
+                "first and only goes out on y.",
             ],
             &[],
             &[
@@ -2665,7 +2667,10 @@ fn draw_factory(frame: &mut Frame, app: &App, area: Rect) {
         .iter()
         .map(|row| {
             if let FactoryRow::Draft(d) = row {
-                let first = d.text.lines().next().unwrap_or_default();
+                let first = d
+                    .tldr
+                    .as_deref()
+                    .unwrap_or_else(|| d.text.lines().next().unwrap_or_default());
                 return ListItem::new(Line::from(vec![
                     Span::styled("Draft ", fg(theme().accent).add_modifier(Modifier::BOLD)),
                     Span::styled(format!("from {}  ", d.from), dim()),
@@ -5207,6 +5212,7 @@ mod tests {
         let want = Message {
             body: "<@U0FACTORY> hi {ref} 1\nsecond\nyes y".into(),
             signature: Some("Sent via werkbank".into()),
+            thread: None,
         };
         assert_eq!(a.factory_confirm.as_ref().unwrap().message, want);
         let screen = render_h(&a, 30).join("\n");
@@ -5270,6 +5276,7 @@ mod tests {
             &dir,
             &f,
             "Shrink *core* & ship\nsecond line",
+            "Shrink the core bundle.",
             "explore-sizes",
             10,
         )
@@ -5286,7 +5293,7 @@ mod tests {
         let text = render_h(&a, 20).join("\n");
         assert!(text.contains("4 Factory (1)"), "{text}");
         assert!(
-            text.contains("Draft from explore-sizes  Shrink *core* & ship"),
+            text.contains("Draft from explore-sizes  Shrink the core bundle."),
             "{text}"
         );
         std::fs::remove_dir_all(&dir).unwrap();
@@ -5297,11 +5304,16 @@ mod tests {
         let (mut a, dir) = draft_app("send");
         assert_eq!(a.on_key(KeyCode::Enter), None);
         let message = a.factory_confirm.as_ref().unwrap().message.clone();
+        assert_eq!(message.body, "<@U0FACTORY> Shrink the core bundle. 🧵");
         assert_eq!(
-            message.body,
-            "<@U0FACTORY> Shrink *core* &amp; ship\nsecond line"
+            message.thread.as_deref(),
+            Some("Shrink *core* &amp; ship\nsecond line")
         );
-        let text = render_h(&a, 20).join("\n");
+        let text = render_h(&a, 30).join("\n");
+        assert!(
+            text.contains("Shrink the core bundle.") && text.contains("in its thread"),
+            "{text}"
+        );
         assert!(
             text.contains("Shrink *core* & ship"),
             "preview unescapes: {text}"
@@ -5365,7 +5377,7 @@ mod tests {
         a.on_key(KeyCode::Enter);
         assert!(!a.load_drafts(), "nothing changed");
         assert!(a.factory_confirm.is_some());
-        drafts::edit(&dir, &f, &id, "new text").unwrap();
+        drafts::edit(&dir, &f, &id, Some("new text"), None).unwrap();
         assert!(a.load_drafts());
         assert!(a.factory_confirm.is_none(), "never send unread text");
         assert!(a.flash.as_deref().unwrap().contains("edited"));
@@ -5384,7 +5396,7 @@ mod tests {
         let id = a.drafts[0].id.clone();
         a.on_key(KeyCode::Enter);
         assert!(a.on_key(KeyCode::Char('y')).is_some());
-        drafts::edit(&dir, &f, &id, "new text").unwrap();
+        drafts::edit(&dir, &f, &id, Some("new text"), None).unwrap();
         sent(&mut a, 1, true);
         assert_eq!(drafts::get(&dir, &id).unwrap().text, "new text");
         assert!(a.flash.as_deref().unwrap().contains("stays"));

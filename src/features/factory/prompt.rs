@@ -112,44 +112,70 @@ fn default_prompts() -> Vec<Prompt> {
     ]
 }
 
+/// The most a draft's TL;DR may be: a sentence or two for the channel.
+pub const TLDR_MAX: usize = 300;
+
+/// Ends the channel message when the task itself is in its thread.
+pub const THREAD_MARK: &str = "🧵";
+
 /// What goes to Slack: the body as the message, the signature as a small
-/// line under it.
+/// line under it, and the `thread` text, if any, as a reply in its thread.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Message {
     pub body: String,
     pub signature: Option<String>,
+    pub thread: Option<String>,
+}
+
+/// A section's text as Slack counts it: UTF-16 units (never fewer than the
+/// characters), with the `<url>` links Werkbank adds.
+fn section_len(text: &str) -> usize {
+    crate::integrations::slack::link_urls(text)
+        .encode_utf16()
+        .count()
 }
 
 impl Message {
-    /// The body's length as Slack counts a section's text (UTF-16 units, so
-    /// never fewer than the characters), mention and escaping included.
+    /// The length Slack counts for the longer part: the thread reply when
+    /// there is one, else the body with its mention, escaping included.
     pub fn slack_len(&self) -> usize {
-        self.body.encode_utf16().count()
+        section_len(self.thread.as_deref().unwrap_or(&self.body))
     }
 
     /// Slack rejects a section over [`SECTION_MAX`] with `invalid_blocks`.
     pub fn too_long(&self) -> Option<String> {
-        let n = self.slack_len();
-        (n > SECTION_MAX).then(|| {
-            format!(
-                "message is {n} characters as Slack counts them (mention and escaped & < > included); the limit is {SECTION_MAX}, so cut at least {}",
-                n - SECTION_MAX
-            )
+        let parts = [
+            Some((&self.body, "message")),
+            self.thread.as_ref().map(|t| (t, "thread reply")),
+        ];
+        parts.into_iter().flatten().find_map(|(text, what)| {
+            let n = section_len(text);
+            (n > SECTION_MAX).then(|| {
+                format!(
+                    "{what} is {n} characters as Slack counts them (mention and escaped & < > included); the limit is {SECTION_MAX}, so cut at least {}",
+                    n - SECTION_MAX
+                )
+            })
         })
     }
 
-    /// The lines the confirm shows, signature last, read the way Slack shows
-    /// the escaped refs.
+    /// The lines the confirm shows: body, signature, then the thread reply,
+    /// read the way Slack shows the escaped text.
     pub fn preview(&self) -> Vec<String> {
-        let body = self
-            .body
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&amp;", "&");
-        let mut lines: Vec<String> = body.lines().map(String::from).collect();
+        let unescape = |s: &str| {
+            s.replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&amp;", "&")
+        };
+        let mut lines: Vec<String> = unescape(&self.body).lines().map(String::from).collect();
         if let Some(sig) = &self.signature {
             lines.push(String::new());
             lines.push(format!("— {sig}"));
+        }
+        if let Some(thread) = &self.thread {
+            lines.push(String::new());
+            lines.push("── in its thread ──".into());
+            lines.extend(unescape(thread).lines().map(String::from));
         }
         lines
     }
@@ -262,13 +288,23 @@ impl Factory {
         Some(Message {
             body: format!("{mention} {}", body.trim()),
             signature: (!sig.is_empty()).then(|| sig.to_string()),
+            thread: None,
         })
     }
 
     /// A draft an agent wrote: escaped whole, so it can't ping a channel or
-    /// hide a link; mrkdwn like `*bold*` and backticks still renders.
-    pub fn compose_draft(&self, text: &str) -> Option<Message> {
-        self.compose_message(&slack_escape(text.trim()))
+    /// hide a link; mrkdwn like `*bold*` and backticks still renders. With a
+    /// `tldr`, the channel gets only the mention, the TL;DR and 🧵, and the
+    /// draft goes into that message's thread, so a long task doesn't fill the
+    /// channel. A draft from before TL;DRs is one message, as it was saved.
+    pub fn compose_draft(&self, text: &str, tldr: Option<&str>) -> Option<Message> {
+        let text = slack_escape(text.trim());
+        let Some(tldr) = tldr else {
+            return self.compose_message(&text);
+        };
+        let mut message = self.compose_message(&format!("{} {THREAD_MARK}", slack_escape(tldr)))?;
+        message.thread = Some(text);
+        Some(message)
     }
 }
 
@@ -315,6 +351,7 @@ mod tests {
             Message {
                 body: "<@U0FACTORY> Review the following PR. Become an expert on its topics and give useful comments in the context of the PR. Submit them as one GitHub review with inline comments: approve if it is ready to merge, otherwise request changes. Do not leave plain comments.\nhttps://github.com/a/b/pull/7".into(),
                 signature: Some("Sent via werkbank".into()),
+                thread: None,
             }
         );
         let pr: Vec<&str> = f.pr_prompts().iter().map(|p| p.name.as_str()).collect();
@@ -443,7 +480,7 @@ mod tests {
     #[test]
     fn drafts_are_escaped_whole_and_keep_mrkdwn() {
         let m = factory(None)
-            .compose_draft("  <!channel> see *this* & `that` <https://x|y>\n")
+            .compose_draft("  <!channel> see *this* & `that` <https://x|y>\n", None)
             .unwrap();
         assert_eq!(
             m.body,
@@ -456,11 +493,11 @@ mod tests {
     fn the_limit_counts_mention_escaping_and_utf16() {
         let f = factory(None);
         let room = SECTION_MAX - "<@U0FACTORY> ".len();
-        let fits = f.compose_draft(&"a".repeat(room)).unwrap();
+        let fits = f.compose_draft(&"a".repeat(room), None).unwrap();
         assert_eq!(fits.slack_len(), SECTION_MAX);
         assert_eq!(fits.too_long(), None);
         let amp = f
-            .compose_draft(&format!("{}&", "a".repeat(room - 4)))
+            .compose_draft(&format!("{}&", "a".repeat(room - 4)), None)
             .unwrap();
         assert_eq!(amp.slack_len(), SECTION_MAX + 1);
         let err = amp.too_long().unwrap();
@@ -470,8 +507,63 @@ mod tests {
         );
         // An emoji is two UTF-16 units: one character, counted as two.
         let emoji = f
-            .compose_draft(&format!("{}🦀", "a".repeat(room - 1)))
+            .compose_draft(&format!("{}🦀", "a".repeat(room - 1)), None)
             .unwrap();
         assert!(emoji.too_long().is_some());
+    }
+
+    #[test]
+    fn a_tldr_goes_to_the_channel_and_the_draft_into_its_thread() {
+        let f = factory(None);
+        let m = f
+            .compose_draft(
+                "Long task\nwith `@mastra/core` & more",
+                Some("Fix <it> fast."),
+            )
+            .unwrap();
+        assert_eq!(m.body, "<@U0FACTORY> Fix &lt;it&gt; fast. 🧵");
+        assert_eq!(
+            m.thread.as_deref(),
+            Some("Long task\nwith `@mastra/core` &amp; more")
+        );
+        assert_eq!(m.signature.as_deref(), Some(DEFAULT_SIGNATURE));
+        assert_eq!(
+            m.slack_len(),
+            "Long task\nwith `@mastra/core` &amp; more".len()
+        );
+        assert_eq!(
+            m.preview(),
+            [
+                "<@U0FACTORY> Fix <it> fast. 🧵",
+                "",
+                "— Sent via werkbank",
+                "",
+                "── in its thread ──",
+                "Long task",
+                "with `@mastra/core` & more",
+            ]
+        );
+        // The thread reply has no mention, so it has the whole limit.
+        let full = f
+            .compose_draft(&"a".repeat(SECTION_MAX), Some("t"))
+            .unwrap();
+        assert_eq!(full.too_long(), None);
+        let over = f
+            .compose_draft(&"a".repeat(SECTION_MAX + 1), Some("t"))
+            .unwrap();
+        assert!(over.too_long().unwrap().starts_with("thread reply is 3001"));
+    }
+
+    #[test]
+    fn the_limit_counts_the_links_slack_will_get() {
+        let f = factory(None);
+        let url = "https://x.dev/";
+        let text = format!("{}{url}", "a ".repeat((SECTION_MAX - url.len()) / 2));
+        let m = f.compose_draft(&text, Some("t")).unwrap();
+        assert_eq!(
+            m.slack_len(),
+            text.len() + 2,
+            "the <> around the link count"
+        );
     }
 }
