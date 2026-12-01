@@ -3155,6 +3155,7 @@ mod tests {
     use crate::core::herdr::AgentInfo;
     use crate::core::runner::FakeRunner;
     use crate::features::cleanup::{CleanupPlan, Refusal};
+    use crate::features::factory::prompt::SESSION_NOTE;
     use crate::features::inbox::model::InboxItem;
     use crate::features::inbox::watcher::{IssueView, StatesView};
     use crate::features::launch::issue;
@@ -5210,7 +5211,7 @@ mod tests {
         assert!(screen.contains("alt+⏎ newline"), "{screen}");
         assert_eq!(a.on_key(KeyCode::Enter), None, "nothing leaves before y");
         let want = Message {
-            body: "<@U0FACTORY> hi {ref} 1\nsecond\nyes y".into(),
+            body: format!("<@U0FACTORY> hi {{ref}} 1\nsecond\nyes y\n{SESSION_NOTE}"),
             signature: Some("Sent via werkbank".into()),
             thread: None,
         };
@@ -5304,7 +5305,10 @@ mod tests {
         let (mut a, dir) = draft_app("send");
         assert_eq!(a.on_key(KeyCode::Enter), None);
         let message = a.factory_confirm.as_ref().unwrap().message.clone();
-        assert_eq!(message.body, "<@U0FACTORY> Shrink the core bundle. 🧵");
+        assert_eq!(
+            message.body,
+            format!("<@U0FACTORY> Shrink the core bundle. 🧵\n{SESSION_NOTE}")
+        );
         assert_eq!(
             message.thread.as_deref(),
             Some("Shrink *core* &amp; ship\nsecond line")

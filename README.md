@@ -132,8 +132,10 @@ built-ins fill any role you leave out:
 The Factory tab lists every prompt except `issue-batch`. It asks for a URL
 first unless the prompt is `free` and has no `{ref}`. `{ref}` is one URL and
 `{refs}` is one URL per line. Without a placeholder, the URL goes on its own
-last line. The signature appears as a small line under the
-Slack message; set `""` to drop it.
+last line. Every message, prompt, typed or draft, ends with one more line:
+"Run this as a user session, not a work item, but still go through planning,
+building, self-review and a PR." The signature appears as a small line under
+the Slack message; set `""` to drop it.
 
 Slack refuses a message body over 3000 characters, counted with the mention
 and with `&` `<` `>` escaped. Werkbank refuses it first. Werkbank posts every
@@ -150,7 +152,7 @@ An agent can hand work to Factory without posting anything itself:
 MSG
 ```
 
-When you send it, the channel gets only the mention, the TL;DR and 🧵, and the
+When you send it, the channel gets only the mention, the TL;DR and 🧵 (plus the session line), and the
 task goes in as the first reply in that message's thread, so a long task
 doesn't fill the channel. Factory reads the whole thread as one session.
 

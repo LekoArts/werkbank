@@ -424,7 +424,13 @@ mod tests {
         let m = factory()
             .compose_draft(&old.text, old.tldr.as_deref())
             .unwrap();
-        assert_eq!((m.body.as_str(), m.thread), ("<@U0FACTORY> old", None));
+        assert_eq!(
+            (m.body, m.thread),
+            (
+                format!("<@U0FACTORY> old\n{}", super::super::prompt::SESSION_NOTE),
+                None
+            )
+        );
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

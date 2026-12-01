@@ -78,6 +78,10 @@ impl Prompt {
 
 pub const DEFAULT_SIGNATURE: &str = "Sent via werkbank";
 
+/// Ends every message's body, so Factory works in the sender's own session.
+pub const SESSION_NOTE: &str =
+    "Run this as a user session, not a work item, but still go through planning, building, self-review and a PR.";
+
 /// Slack's limit for a section block's text; the body is one section.
 pub const SECTION_MAX: usize = 3000;
 
@@ -281,12 +285,13 @@ impl Factory {
         of(Role::PrReview).chain(of(Role::Pr)).collect()
     }
 
-    /// A message typed as-is: mention, the text untouched, signature.
+    /// A message typed as-is: mention, the text untouched, the session note,
+    /// signature.
     pub fn compose_message(&self, body: &str) -> Option<Message> {
         let mention = self.mention.as_deref()?;
         let sig = self.signature.trim();
         Some(Message {
-            body: format!("{mention} {}", body.trim()),
+            body: format!("{mention} {}\n{SESSION_NOTE}", body.trim()),
             signature: (!sig.is_empty()).then(|| sig.to_string()),
             thread: None,
         })
@@ -330,6 +335,10 @@ fn normalize_mention(raw: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    fn noted(body: &str) -> String {
+        format!("{body}\n{SESSION_NOTE}")
+    }
+
     const ISSUE: &str = "https://linear.app/acme/issue/ACME-1/a";
     const ISSUE2: &str = "https://linear.app/acme/issue/ACME-2/b";
 
@@ -349,7 +358,7 @@ mod tests {
             )
             .unwrap(),
             Message {
-                body: "<@U0FACTORY> Review the following PR. Become an expert on its topics and give useful comments in the context of the PR. Submit them as one GitHub review with inline comments: approve if it is ready to merge, otherwise request changes. Do not leave plain comments.\nhttps://github.com/a/b/pull/7".into(),
+                body: format!("<@U0FACTORY> Review the following PR. Become an expert on its topics and give useful comments in the context of the PR. Submit them as one GitHub review with inline comments: approve if it is ready to merge, otherwise request changes. Do not leave plain comments.\nhttps://github.com/a/b/pull/7\n{SESSION_NOTE}").into(),
                 signature: Some("Sent via werkbank".into()),
                 thread: None,
             }
@@ -368,7 +377,7 @@ mod tests {
             f.compose_about(" look at the flake ", "https://x/1&2")
                 .unwrap()
                 .body,
-            "<@U0FACTORY> look at the flake\nhttps://x/1&amp;2"
+            noted("<@U0FACTORY> look at the flake\nhttps://x/1&amp;2")
         );
     }
 
@@ -379,7 +388,8 @@ mod tests {
             .compose(f.for_role(Role::IssueBatch), &[ISSUE2.into(), ISSUE.into()])
             .unwrap();
         assert!(
-            msg.body.ends_with(&format!("\n- {ISSUE2}\n- {ISSUE}")),
+            msg.body
+                .ends_with(&noted(&format!("\n- {ISSUE2}\n- {ISSUE}"))),
             "{msg:?}"
         );
         assert!(msg.body.contains("one commit per issue"), "{msg:?}");
@@ -399,11 +409,11 @@ mod tests {
             "issue-batch, pr-review and pr defaults fill in; free is the file's alone"
         );
         let m = f.compose(f.for_role(Role::Issue), &[ISSUE.into()]).unwrap();
-        assert_eq!(m.body, format!("<@U0FACTORY> Do {ISSUE} now"));
+        assert_eq!(m.body, noted(&format!("<@U0FACTORY> Do {ISSUE} now")));
         assert_eq!(m.signature.as_deref(), Some("via my terminal"));
         assert_eq!(
             f.compose(f.for_role(Role::Free), &[]).unwrap().body,
-            "<@U0FACTORY> Ping"
+            noted("<@U0FACTORY> Ping")
         );
     }
 
@@ -416,7 +426,7 @@ mod tests {
             f.compose(f.for_role(Role::PrReview), &["U".into()])
                 .unwrap()
                 .body,
-            "<@U0FACTORY> Review please\nU"
+            noted("<@U0FACTORY> Review please\nU")
         );
     }
 
@@ -424,10 +434,16 @@ mod tests {
     fn a_typed_message_keeps_its_braces_and_lines() {
         let f = Factory::from_file(None, Some("U1".into()));
         let m = f.compose_message("  look at {ref}\nand this  ").unwrap();
-        assert_eq!(m.body, "<@U1> look at {ref}\nand this");
+        assert_eq!(m.body, noted("<@U1> look at {ref}\nand this"));
         assert_eq!(
             m.preview(),
-            ["<@U1> look at {ref}", "and this", "", "— Sent via werkbank"]
+            [
+                "<@U1> look at {ref}",
+                "and this",
+                SESSION_NOTE,
+                "",
+                "— Sent via werkbank"
+            ]
         );
         assert_eq!(Factory::from_file(None, None).compose_message("x"), None);
     }
@@ -443,7 +459,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             m.body,
-            "<@U0FACTORY> Review the following PR. Become an expert on its topics and give useful comments in the context of the PR. Submit them as one GitHub review with inline comments: approve if it is ready to merge, otherwise request changes. Do not leave plain comments.\n&lt;!channel&gt; https://x/?a=1&amp;b=2"
+            noted("<@U0FACTORY> Review the following PR. Become an expert on its topics and give useful comments in the context of the PR. Submit them as one GitHub review with inline comments: approve if it is ready to merge, otherwise request changes. Do not leave plain comments.\n&lt;!channel&gt; https://x/?a=1&amp;b=2")
         );
     }
 
@@ -484,7 +500,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             m.body,
-            "<@U0FACTORY> &lt;!channel&gt; see *this* &amp; `that` &lt;https://x|y&gt;"
+            noted("<@U0FACTORY> &lt;!channel&gt; see *this* &amp; `that` &lt;https://x|y&gt;")
         );
         assert_eq!(m.signature.as_deref(), Some(DEFAULT_SIGNATURE));
     }
@@ -492,7 +508,7 @@ mod tests {
     #[test]
     fn the_limit_counts_mention_escaping_and_utf16() {
         let f = factory(None);
-        let room = SECTION_MAX - "<@U0FACTORY> ".len();
+        let room = SECTION_MAX - "<@U0FACTORY> \n".len() - SESSION_NOTE.len();
         let fits = f.compose_draft(&"a".repeat(room), None).unwrap();
         assert_eq!(fits.slack_len(), SECTION_MAX);
         assert_eq!(fits.too_long(), None);
@@ -521,7 +537,7 @@ mod tests {
                 Some("Fix <it> fast."),
             )
             .unwrap();
-        assert_eq!(m.body, "<@U0FACTORY> Fix &lt;it&gt; fast. 🧵");
+        assert_eq!(m.body, noted("<@U0FACTORY> Fix &lt;it&gt; fast. 🧵"));
         assert_eq!(
             m.thread.as_deref(),
             Some("Long task\nwith `@mastra/core` &amp; more")
@@ -535,6 +551,7 @@ mod tests {
             m.preview(),
             [
                 "<@U0FACTORY> Fix <it> fast. 🧵",
+                SESSION_NOTE,
                 "",
                 "— Sent via werkbank",
                 "",
