@@ -358,7 +358,7 @@ mod tests {
             )
             .unwrap(),
             Message {
-                body: format!("<@U0FACTORY> Review the following PR. Become an expert on its topics and give useful comments in the context of the PR. Submit them as one GitHub review with inline comments: approve if it is ready to merge, otherwise request changes. Do not leave plain comments.\nhttps://github.com/a/b/pull/7\n{SESSION_NOTE}").into(),
+                body: format!("<@U0FACTORY> Review the following PR. Become an expert on its topics and give useful comments in the context of the PR. Submit them as one GitHub review with inline comments: approve if it is ready to merge, otherwise request changes. Do not leave plain comments.\nhttps://github.com/a/b/pull/7\n{SESSION_NOTE}"),
                 signature: Some("Sent via werkbank".into()),
                 thread: None,
             }
