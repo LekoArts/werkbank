@@ -1,6 +1,6 @@
 ---
 name: werkbank-send-shipyard
-description: Hand work to Mastra Factory (the Shipyard bot in Slack) as drafts the user approves in the Werkbank Inbox. Use when the user asks to send, hand off or delegate findings, tasks or fixes to Factory or Shipyard, or to "draft it for Factory". Covers the `werkbank factory draft` CLI, the 3000-character limit, and how to write a prompt a remote agent can act on without this machine.
+description: Hand work to Mastra Factory (the Shipyard bot in Slack) as drafts the user approves in the Werkbank Inbox. Use when the user asks to send, hand off or delegate findings, tasks or fixes to Factory or Shipyard, to "draft it for Factory", or to change or delete such a draft. Covers the `werkbank factory` draft/list/show/edit/delete CLI, the 3000-character limit, and how to write a prompt a remote agent can act on without this machine.
 ---
 
 # Send work to Shipyard (Mastra Factory)
@@ -23,8 +23,27 @@ MSG
   and quotes in the message alone.
 - If the lookup prints nothing, ask the user where Werkbank is installed.
 - `"$WERKBANK" factory draft --help` prints the rules below in short.
-- Success prints `Draft saved (N/3000 characters)`. Any other output means
-  nothing was saved: read the error, fix the message, run again.
+- Success prints `Draft <id> saved (N/3000 characters)`. Keep the id to change
+  the draft later. Any other output means nothing was saved: read the error,
+  fix the message, run again.
+
+## Change or remove a draft
+
+```sh
+"$WERKBANK" factory list            # id  from <checkout>  <first line>
+"$WERKBANK" factory show <id>       # the full text
+"$WERKBANK" factory edit <id> <<'MSG'
+…the whole new message…
+MSG
+"$WERKBANK" factory delete <id>
+```
+
+- `edit` replaces the whole text, checked like a new draft; a refused edit
+  leaves the old text. To tweak, `show` it, change it, `edit` it back.
+- Only touch drafts you wrote or the user asked about; `list` shows which
+  checkout wrote each. A draft the user already sent is gone from the list.
+- Editing or deleting a draft the user has open closes its preview, so they
+  never send text they didn't read.
 
 ## Hard limits
 

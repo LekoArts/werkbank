@@ -148,7 +148,14 @@ An agent can hand work to Factory without posting anything itself:
 MSG
 ```
 
-The draft waits in the Factory tab until you send it. A message over the
+The command prints the draft's id. `factory list` shows every draft with its
+id, `factory show ID` prints one, `factory edit ID` replaces its text from
+stdin, and `factory delete ID` removes it. If an agent edits or deletes a
+draft you have open, its preview closes, so you never send text you didn't
+read.
+
+The draft waits in the Factory tab until you send it, or press `d` on it to
+discard it. A message over the
 3000-character limit is refused, with how much to cut. The draft is escaped
 whole, so it can't ping `@channel` or hide a link. Drafts live in
 `<config dir>/factory-drafts/`; outside Herdr's plugin context the command

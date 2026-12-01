@@ -105,8 +105,9 @@ pub struct FactoryConfirm {
     pub batch: bool,
     /// `Some`: a local agent on this PR gets the body; `None`: Slack.
     pub local: Option<PrRef>,
-    /// The agent draft this is, deleted once it posts; `d` discards it.
-    pub draft: Option<String>,
+    /// The agent draft this is, as shown: deleted once it posts unless an
+    /// agent changed it meanwhile; `d` discards it.
+    pub draft: Option<Draft>,
 }
 
 /// The PR a prompt is about, and where its branch lives.
@@ -272,7 +273,7 @@ pub struct App {
     drafts_dir: Option<PathBuf>,
     pub drafts: Vec<Draft>,
     /// The draft the pending post sends, deleted once it went out.
-    factory_draft: Option<String>,
+    factory_draft: Option<Draft>,
     /// The `?` screen is open, scrolled to this line.
     pub help: Option<u16>,
     /// The last line `help` can scroll to, as the last draw measured it.
@@ -345,7 +346,7 @@ impl App {
     }
 
     /// The Slack confirm for `message`, unless Slack would refuse its length.
-    fn confirm_slack(&mut self, message: Option<Message>, batch: bool, draft: Option<String>) {
+    fn confirm_slack(&mut self, message: Option<Message>, batch: bool, draft: Option<Draft>) {
         let Some(message) = message else { return };
         if let Some(why) = message.too_long() {
             self.flash = Some(why);
@@ -376,6 +377,20 @@ impl App {
             return false;
         }
         self.drafts = drafts;
+        // An agent edited or deleted the draft on screen: never send text the
+        // user didn't read.
+        let shown = self.factory_confirm.as_ref().and_then(|c| c.draft.as_ref());
+        if let Some(shown) = shown {
+            if !self.drafts.contains(shown) {
+                let gone = !self.drafts.iter().any(|d| d.id == shown.id);
+                self.factory_confirm = None;
+                self.flash = Some(if gone {
+                    "the agent deleted this draft".into()
+                } else {
+                    "the agent edited this draft — open it again".into()
+                });
+            }
+        }
         let last = self.factory_rows().len().saturating_sub(1);
         self.factory_selected = self.factory_selected.min(last);
         true
@@ -388,6 +403,11 @@ impl App {
             }
         }
         self.load_drafts();
+    }
+
+    fn discard_draft(&mut self, id: &str) {
+        self.remove_draft(id);
+        self.flash = self.flash.take().or(Some("draft discarded".into()));
     }
 
     /// Opens the confirm for a local agent on `pr` with `body` as its prompt.
@@ -516,9 +536,8 @@ impl App {
                 None
             }
             KeyCode::Char('d') if confirm.draft.is_some() => {
-                let id = self.factory_confirm.take()?.draft?;
-                self.remove_draft(&id);
-                self.flash = self.flash.take().or(Some("draft discarded".into()));
+                let draft = self.factory_confirm.take()?.draft?;
+                self.discard_draft(&draft.id);
                 None
             }
             KeyCode::Char('j') | KeyCode::Down => {
@@ -636,13 +655,20 @@ impl App {
                 self.factory_selected = self.factory_selected.saturating_sub(1);
                 None
             }
+            KeyCode::Char('d') => {
+                if let Some(FactoryRow::Draft(d)) = self.factory_rows().get(self.factory_selected) {
+                    let id = d.id.clone();
+                    self.discard_draft(&id);
+                }
+                None
+            }
             KeyCode::Enter => {
                 let prompt = match self.factory_rows().get(self.factory_selected)? {
                     FactoryRow::Draft(d) => {
-                        let (id, text) = (d.id.clone(), d.text.clone());
+                        let d = (*d).clone();
                         if self.factory_ready() {
-                            let message = self.factory.compose_draft(&text);
-                            self.confirm_slack(message, false, Some(id));
+                            let message = self.factory.compose_draft(&d.text);
+                            self.confirm_slack(message, false, Some(d));
                         }
                         return None;
                     }
@@ -1113,8 +1139,15 @@ impl App {
                     self.marks.clear();
                 }
                 self.factory_batch = false;
-                if let Some(id) = self.factory_draft.take().filter(|_| sent) {
-                    self.remove_draft(&id);
+                if let Some(posted) = self.factory_draft.take().filter(|_| sent) {
+                    self.load_drafts();
+                    if self.drafts.contains(&posted) {
+                        self.remove_draft(&posted.id);
+                    } else if self.drafts.iter().any(|d| d.id == posted.id) {
+                        self.flash = Some(
+                            "posted; the agent edited the draft meanwhile, so it stays".into(),
+                        );
+                    }
                 }
             }
         }
@@ -2278,6 +2311,21 @@ pub fn draw(frame: &mut Frame, app: &App, now_ms: u64) {
             ("?", "help"),
             ("q", "quit"),
         ],
+        Tab::Factory
+            if matches!(
+                app.factory_rows().get(app.factory_selected),
+                Some(FactoryRow::Draft(_))
+            ) =>
+        {
+            &[
+                ("jk", "move"),
+                ("⏎", "read"),
+                ("d", "discard"),
+                ("1-4", "tabs"),
+                ("?", "help"),
+                ("q", "quit"),
+            ]
+        }
         Tab::Factory => &[
             ("jk", "move"),
             ("⏎", "use"),
@@ -2383,16 +2431,17 @@ pub fn help_lines(tab: Tab, herdr: &[(String, String)]) -> Vec<Line<'static>> {
         Tab::Factory => (
             &[
                 "Prompts for Factory, posted to Slack as you. Drafts come first:",
-                "messages agents saved with `werkbank factory draft`. Message lets",
-                "you write your own. Prompts about an issue or PR ask for its URL.",
-                "Every post shows the exact text first and only goes out on y.",
+                "messages agents saved with `werkbank factory draft`, and can edit",
+                "or delete. Message lets you write your own. Prompts about an issue",
+                "or PR ask for its URL. Every post shows the exact text first and",
+                "only goes out on y.",
             ],
             &[],
             &[
                 ("j k", "move"),
                 ("⏎", "open the draft or use the prompt"),
                 ("y n", "send or cancel in the preview"),
-                ("d", "discard the draft in its preview"),
+                ("d", "discard the selected or open draft"),
             ],
         ),
     };
@@ -5290,6 +5339,55 @@ mod tests {
         a.on_key(KeyCode::Enter);
         assert_eq!(a.on_key(KeyCode::Char('d')), None);
         assert!(a.factory_confirm.is_some());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn d_on_a_draft_row_discards_it_and_means_nothing_on_other_rows() {
+        let (mut a, dir) = draft_app("row-discard");
+        let footer = render_h(&a, 20).join("\n");
+        assert!(footer.contains("discard"), "{footer}");
+        assert_eq!(a.on_key(KeyCode::Char('d')), None);
+        assert!(a.factory_confirm.is_none());
+        assert!(drafts::list(&dir).is_empty());
+        assert_eq!(a.flash.as_deref(), Some("draft discarded"));
+        assert_eq!(a.factory_rows()[0], FactoryRow::Message);
+        a.on_key(KeyCode::Char('d'));
+        assert_eq!(a.factory_rows()[0], FactoryRow::Message);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_agent_editing_or_deleting_the_open_draft_closes_its_preview() {
+        let f = Factory::from_file(None, Some("U0FACTORY".into()));
+        let (mut a, dir) = draft_app("edited");
+        let id = a.drafts[0].id.clone();
+        a.on_key(KeyCode::Enter);
+        assert!(!a.load_drafts(), "nothing changed");
+        assert!(a.factory_confirm.is_some());
+        drafts::edit(&dir, &f, &id, "new text").unwrap();
+        assert!(a.load_drafts());
+        assert!(a.factory_confirm.is_none(), "never send unread text");
+        assert!(a.flash.as_deref().unwrap().contains("edited"));
+        a.on_key(KeyCode::Enter);
+        drafts::remove(&dir, &id).unwrap();
+        a.load_drafts();
+        assert!(a.factory_confirm.is_none());
+        assert!(a.flash.as_deref().unwrap().contains("deleted"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_draft_edited_while_posting_is_kept() {
+        let f = Factory::from_file(None, Some("U0FACTORY".into()));
+        let (mut a, dir) = draft_app("edit-while-posting");
+        let id = a.drafts[0].id.clone();
+        a.on_key(KeyCode::Enter);
+        assert!(a.on_key(KeyCode::Char('y')).is_some());
+        drafts::edit(&dir, &f, &id, "new text").unwrap();
+        sent(&mut a, 1, true);
+        assert_eq!(drafts::get(&dir, &id).unwrap().text, "new text");
+        assert!(a.flash.as_deref().unwrap().contains("stays"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
