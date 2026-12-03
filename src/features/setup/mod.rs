@@ -75,18 +75,20 @@ pub fn copy_notice(branch: &str) -> String {
     format!("local files not copied yet for {branch} — run setup-worktree if missing")
 }
 
-/// Waits for the hook's copy after a Werkbank launcher created `checkout`; on
-/// timeout returns the notice to show. The launch itself always proceeds.
-/// Install and build don't run; `build_after_create` adds them for `prefix+y`.
-pub fn after_create(checkout: &str, branch: &str, since: SystemTime) -> Option<String> {
-    let copied = await_copy(
-        &env("HERDR_PLUGIN_STATE_DIR"),
-        checkout,
-        since,
-        COPY_WAIT,
-        COPY_POLL,
-    );
-    (!copied).then(|| copy_notice(branch))
+/// After a Werkbank launcher (something you triggered) created a worktree:
+/// waits for the hook's copy, then starts install and build in a background
+/// setup tab. Returns the notice to show; the launch itself always proceeds.
+/// No build without the copy, so install never runs before `.npmrc` is in.
+pub fn after_create(t: &Target, since: SystemTime) -> Option<String> {
+    let state_dir = env("HERDR_PLUGIN_STATE_DIR");
+    if !await_copy(&state_dir, &t.checkout, since, COPY_WAIT, COPY_POLL) {
+        return Some(copy_notice(&t.branch));
+    }
+    // Outside Herdr there is no hook and no setup tab to open.
+    if state_dir.is_empty() {
+        return None;
+    }
+    build_after_create(t)
 }
 
 /// `'…'` with embedded quotes as `'\''`: nothing reaches the shell unquoted.
@@ -685,10 +687,9 @@ pub fn after_open(t: &Target) -> Option<String> {
     run().err().map(|_| copy_notice(&t.branch))
 }
 
-/// Install and build for a worktree `prefix+y` created, once the hook's copy is
-/// in (it never runs without the copied files). Returns a notice when setup
+/// Install and build, without copying again. Returns a notice when setup
 /// could not start; `dispatch` has already notified then.
-pub fn build_after_create(t: &Target) -> Option<String> {
+fn build_after_create(t: &Target) -> Option<String> {
     let run = || -> Result<()> {
         let env = SetupEnv::from_env()?;
         let herdr = Herdr::with_bin(RealRunner::default(), env.herdr_bin.clone())
@@ -703,19 +704,9 @@ pub fn build_after_create(t: &Target) -> Option<String> {
         .map(|e| format!("setup could not start for {}: {e:#}", t.branch))
 }
 
-/// Copy only, for a worktree the Inbox opened (`herdr worktree open` fires no
-/// `worktree.created`). Whoever works in it builds it.
-pub fn copy_after_open(t: &Target) -> Option<String> {
-    let run = || -> Result<()> {
-        let env = SetupEnv::from_env()?;
-        copy_step(&RealRunner::default(), &env, t, false).map(drop)
-    };
-    run().err().map(|_| copy_notice(&t.branch))
-}
-
 /// The `worktree-created` event hook: copy only. Agents and scripts create
-/// worktrees too and build what they need; `prefix+y` and `setup-worktree`
-/// run install and build themselves.
+/// worktrees too and build what they need; Werkbank's own launchers (prefix+y,
+/// the Inbox) and `setup-worktree` run install and build themselves.
 pub fn run_hook() -> Result<()> {
     let env = SetupEnv::from_env()?;
     let Some(target) = parse_event(&crate::core::env("HERDR_PLUGIN_EVENT_JSON"))? else {

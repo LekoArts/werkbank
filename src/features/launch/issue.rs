@@ -154,7 +154,7 @@ pub fn branch_of(issue: &Issue) -> Result<&str> {
         .ok_or_else(|| anyhow!("{} has no branchName in Linear", issue.identifier))
 }
 
-/// Worktree on the issue's branch, setup copy wait, `mastracode` in its root
+/// Worktree on the issue's branch, setup (copy wait, background build), `mastracode` in its root
 /// pane, then waits for that agent to report idle. Sends nothing.
 pub fn prepare_worktree<R: Runner>(
     herdr: &Herdr<R>,
@@ -168,7 +168,15 @@ pub fn prepare_worktree<R: Runner>(
     let since = std::time::SystemTime::now();
     let wt = herdr.worktree_create(repo_root, branch, true)?;
     let pane = wt.root_pane_id;
-    let copy_notice = setup::after_create(&wt.checkout_path, branch, since);
+    let copy_notice = setup::after_create(
+        &setup::Target {
+            workspace_id: wt.workspace_id.clone(),
+            repo_root: repo_root.to_string(),
+            checkout: wt.checkout_path.clone(),
+            branch: branch.to_string(),
+        },
+        since,
+    );
     start_agent(herdr, &pane, &wt.checkout_path, wait, guard)?;
     Ok(Prepared {
         pane,

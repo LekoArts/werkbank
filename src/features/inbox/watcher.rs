@@ -1252,7 +1252,7 @@ impl<R: Runner> Actions<R> {
             worktrees: if cfg!(test) {
                 (PathBuf::from("/wt"), |_| None)
             } else {
-                (pr::worktrees_dir(), setup::copy_after_open)
+                (pr::worktrees_dir(), setup::after_open)
             },
         }
     }

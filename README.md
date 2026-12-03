@@ -15,7 +15,7 @@ https://github.com/user-attachments/assets/f22293d6-9162-4795-a7e5-5e5b479a872a
 - **Sidebar tokens** on each agent pane: `$pr` (`#123 ✓` / `✗` / `…` / `⇣` merged / `⊘` closed), `$stalled` (`⏸ 6m`), `$asking` (`?`).
 - **Tab-bar summary**: `?1 ⏸2 ✗1 ⇣1`, empty when nothing needs you.
 - **Notifications** for stalled agents and failed CI.
-- **Worktree setup**: every new Herdr worktree gets your git-ignored `.env` and local settings copied in. Worktrees you make with `prefix+y` also get install and build in a background tab.
+- **Worktree setup**: every new Herdr worktree gets your git-ignored `.env` and local settings copied in. Worktrees you make yourself (`prefix+y`, the Inbox) also get install and build in a background tab.
 - **Safe cleanup** of merged-PR worktrees. It refuses on anything unpushed, dirty or still in use.
 - **Launchers**: a new tab with Mastra Code, or a new worktree with Mastra Code on a branch or any PR (number or URL, forks too).
 
@@ -180,9 +180,9 @@ cp -R skills/werkbank-send-shipyard ~/.mastracode/skills/
 
 No config needed. Every new worktree gets your local files copied in, whoever
 creates it. Install and build run in a background `setup` tab only for
-worktrees you make with `prefix+y` and for the `setup-worktree` action. A
-worktree an agent creates, or one the Inbox opens with `w`/`s`, only gets
-the copy; whoever works in it builds what it needs.
+worktrees you make yourself: `prefix+y`, the Inbox's `w`/`s`, and the
+`setup-worktree` action. A worktree an agent or script creates only gets the
+copy; the agent builds what it needs.
 
 Install and build commands are detected from `package.json`
 (using its package manager) or `Cargo.toml`. To override them per repo, add
@@ -299,7 +299,7 @@ URL first.
 - Factory posts are not retried. Factory picks the repo itself, so a batch that
   spans repos goes to the wrong one.
 - Worktree setup runs every repo's install and build scripts on worktrees you
-  make with `prefix+y`, including same-repo PR branches, with no trust list. Those scripts run as you: they
+  make yourself, including same-repo PR branches, with no trust list. Those scripts run as you: they
   can read the secret files setup copied into the worktree and anything else
   you can, including Werkbank's `.env`. Werkbank only keeps `LINEAR_API_KEY`
   and `SLACK_USER_TOKEN` out of their environment. Set `"commands": []` for
