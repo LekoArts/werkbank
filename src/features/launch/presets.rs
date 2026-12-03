@@ -108,11 +108,25 @@ pub fn repo_root<R: Runner>(runner: &R, ctx: &Context) -> Result<String> {
 
 /// Focused worktree on `branch` (an existing local branch is checked out) with
 /// `mastracode` started in its root pane. No prompt is sent.
-/// Waits briefly for the `worktree.created` hook's copy (never for install/build).
-pub fn create_worktree<R: Runner>(herdr: &Herdr<R>, repo_root: &str, branch: &str) -> Result<()> {
+/// Waits briefly for the `worktree.created` hook's copy, then starts install and
+/// build in a background setup tab (never waits for them).
+pub fn create_worktree<R: Runner>(
+    herdr: &Herdr<R>,
+    repo_root: &str,
+    branch: &str,
+    build: pr::Setup,
+) -> Result<()> {
     let since = std::time::SystemTime::now();
     let wt = herdr.worktree_create(repo_root, branch, true)?;
-    if let Some(notice) = setup::after_create(&wt.checkout_path, branch, since) {
+    let notice = setup::after_create(&wt.checkout_path, branch, since).or_else(|| {
+        build(&setup::Target {
+            workspace_id: wt.workspace_id.clone(),
+            repo_root: repo_root.to_string(),
+            checkout: wt.checkout_path.clone(),
+            branch: branch.to_string(),
+        })
+    });
+    if let Some(notice) = notice {
         let _ = herdr.notify("Werkbank setup", &notice, Sound::None);
     }
     herdr.pane_run(&wt.root_pane_id, "mastracode")
@@ -262,7 +276,9 @@ pub fn run_prompt<R: Runner>(herdr: &Herdr<R>) -> Result<()> {
                 prompt.error = Some(format!("creating {}…", prompt.input.trim()));
                 let _ = terminal.draw(|f| prompt.render(f));
                 let made = match &target {
-                    pr::Target::Branch(branch) => create_worktree(herdr, &repo, branch),
+                    pr::Target::Branch(branch) => {
+                        create_worktree(herdr, &repo, branch, setup::build_after_create)
+                    }
                     pr::Target::Pr { number, repo: url } => create_pr_worktree(
                         herdr,
                         &repo,
@@ -437,9 +453,19 @@ mod tests {
         )
         .otherwise("");
         let herdr = Herdr::with_bin(f, "herdr");
-        create_worktree(&herdr, "/repo", "feat/x").unwrap();
+        fn build(t: &setup::Target) -> Option<String> {
+            assert_eq!(
+                (t.workspace_id.as_str(), t.branch.as_str()),
+                ("w2", "feat/x")
+            );
+            assert_eq!(t.repo_root, "/repo");
+            Some("setup could not start for feat/x".into())
+        }
+        create_worktree(&herdr, "/repo", "feat/x", build).unwrap();
         let calls = herdr.runner.argvs();
-        assert_eq!(calls.len(), 2, "{calls:?}");
+        assert_eq!(calls.len(), 3, "{calls:?}");
+        assert!(calls[1].contains("notification show Werkbank setup --body setup could not start"));
+        let calls = &calls[1..];
         assert!(calls[1].starts_with("herdr pane run ") && calls[1].ends_with(" mastracode"));
         assert!(calls.iter().all(|c| !c.contains("agent prompt")));
     }

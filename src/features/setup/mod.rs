@@ -75,8 +75,9 @@ pub fn copy_notice(branch: &str) -> String {
     format!("local files not copied yet for {branch} — run setup-worktree if missing")
 }
 
-/// Waits for the copy after a Werkbank launcher created `checkout`; on timeout
-/// returns the notice to show. The launch itself always proceeds.
+/// Waits for the hook's copy after a Werkbank launcher created `checkout`; on
+/// timeout returns the notice to show. The launch itself always proceeds.
+/// Install and build don't run; `build_after_create` adds them for `prefix+y`.
 pub fn after_create(checkout: &str, branch: &str, since: SystemTime) -> Option<String> {
     let copied = await_copy(
         &env("HERDR_PLUGIN_STATE_DIR"),
@@ -277,6 +278,15 @@ pub struct Prepared {
 /// Copy, then detect.
 /// `echo` also prints the copy report and warnings; off when a TUI owns the terminal.
 pub fn prepare<R: Runner>(runner: &R, env: &SetupEnv, t: &Target, echo: bool) -> Result<Prepared> {
+    let copy_report = copy_step(runner, env, t, echo)?;
+    let copy = copy_report[0].clone();
+    let job = job_for(env, t, copy_report, echo)?;
+    Ok(Prepared { copy, job })
+}
+
+/// Copies the local files and, if that worked, writes the marker launchers wait for.
+/// Returns the copy report; its first line is the outcome.
+fn copy_step<R: Runner>(runner: &R, env: &SetupEnv, t: &Target, echo: bool) -> Result<Vec<String>> {
     crate::core::private_dir(&env.state_dir)?;
     let log = env.setup_log();
     let marker = marker_path(&env.state_dir, &t.checkout);
@@ -304,6 +314,17 @@ pub fn prepare<R: Runner>(runner: &R, env: &SetupEnv, t: &Target, echo: bool) ->
     if copied.is_ok() {
         fs::write(&marker, format!("{} {}\n", t.workspace_id, unix_ms()))?;
     }
+    Ok(copy_report)
+}
+
+/// Detects the install/build commands and writes them as a job, if there are any.
+fn job_for(
+    env: &SetupEnv,
+    t: &Target,
+    copy_report: Vec<String>,
+    echo: bool,
+) -> Result<Option<PathBuf>> {
+    let log = env.setup_log();
     let detected = detect::detect(
         Path::new(&t.repo_root),
         Path::new(&t.checkout),
@@ -315,13 +336,9 @@ pub fn prepare<R: Runner>(runner: &R, env: &SetupEnv, t: &Target, echo: bool) ->
         }
         append(&log, w);
     }
-    let copy_line = copy_report[0].clone();
     if detected.commands.is_empty() {
         append(&log, &format!("no setup commands: {}", t.checkout));
-        return Ok(Prepared {
-            copy: copy_line,
-            job: None,
-        });
+        return Ok(None);
     }
     let job = Job {
         branch: t.branch.clone(),
@@ -332,10 +349,7 @@ pub fn prepare<R: Runner>(runner: &R, env: &SetupEnv, t: &Target, echo: bool) ->
         warning: (!detected.warnings.is_empty()).then(|| detected.warnings.join("; ")),
         env: env.clone(),
     };
-    Ok(Prepared {
-        copy: copy_line,
-        job: Some(write_job(env, &job)?),
-    })
+    Ok(Some(write_job(env, &job)?))
 }
 
 /// The exact command line typed into the setup pane.
@@ -671,18 +685,44 @@ pub fn after_open(t: &Target) -> Option<String> {
     run().err().map(|_| copy_notice(&t.branch))
 }
 
-/// The `worktree-created` event hook.
+/// Install and build for a worktree `prefix+y` created, once the hook's copy is
+/// in (it never runs without the copied files). Returns a notice when setup
+/// could not start; `dispatch` has already notified then.
+pub fn build_after_create(t: &Target) -> Option<String> {
+    let run = || -> Result<()> {
+        let env = SetupEnv::from_env()?;
+        let herdr = Herdr::with_bin(RealRunner::default(), env.herdr_bin.clone())
+            .for_session(env.session.clone());
+        if let Some(job) = job_for(&env, t, vec![], false)? {
+            dispatch(&herdr, &env, t, &job, &exe()?, false)?;
+        }
+        Ok(())
+    };
+    run()
+        .err()
+        .map(|e| format!("setup could not start for {}: {e:#}", t.branch))
+}
+
+/// Copy only, for a worktree the Inbox opened (`herdr worktree open` fires no
+/// `worktree.created`). Whoever works in it builds it.
+pub fn copy_after_open(t: &Target) -> Option<String> {
+    let run = || -> Result<()> {
+        let env = SetupEnv::from_env()?;
+        copy_step(&RealRunner::default(), &env, t, false).map(drop)
+    };
+    run().err().map(|_| copy_notice(&t.branch))
+}
+
+/// The `worktree-created` event hook: copy only. Agents and scripts create
+/// worktrees too and build what they need; `prefix+y` and `setup-worktree`
+/// run install and build themselves.
 pub fn run_hook() -> Result<()> {
     let env = SetupEnv::from_env()?;
     let Some(target) = parse_event(&crate::core::env("HERDR_PLUGIN_EVENT_JSON"))? else {
         println!("not a linked worktree; nothing to set up");
         return Ok(());
     };
-    let herdr = Herdr::with_bin(RealRunner::default(), env.herdr_bin.clone())
-        .for_session(env.session.clone());
-    if let Some(job) = prepare(&herdr.runner, &env, &target, true)?.job {
-        dispatch(&herdr, &env, &target, &job, &exe()?, false)?;
-    }
+    copy_step(&RealRunner::default(), &env, &target, true)?;
     Ok(())
 }
 
@@ -943,6 +983,32 @@ mod tests {
         let log = fs::read_to_string(env.setup_log()).unwrap();
         assert!(log.contains("copied: .env"), "{log}");
         assert!(!log.contains("A=1"));
+    }
+
+    #[test]
+    fn the_hook_step_copies_and_marks_but_queues_no_build() {
+        let (root, wt) = scratch("hookcopy");
+        let env = setup_env("hookcopy", None);
+        let report = copy_step(&RealRunner::default(), &env, &target(&root, &wt), false).unwrap();
+        assert!(wt.join(".env").is_file());
+        assert!(report.iter().any(|l| l == "copied: .env"));
+        assert!(marker_path(&env.state_dir, &wt.to_string_lossy()).is_file());
+        let jobs = fs::read_dir(env.jobs_dir()).map_or(0, |d| d.count());
+        assert_eq!(jobs, 0, "no install/build job without prefix+y");
+    }
+
+    #[test]
+    fn the_prefix_y_build_queues_install_and_build_without_copying_again() {
+        let (root, wt) = scratch("buildonly");
+        let env = setup_env("buildonly", None);
+        fs::create_dir_all(&env.state_dir).unwrap();
+        let job = job_for(&env, &target(&root, &wt), vec![], false)
+            .unwrap()
+            .unwrap();
+        assert!(!wt.join(".env").exists(), "copying is the hook's job");
+        let parsed = read_job(&job).unwrap();
+        assert_eq!(parsed.commands.len(), 2);
+        assert!(parsed.copy_report.is_empty());
     }
 
     #[test]
