@@ -284,10 +284,10 @@ URL first.
 - Herdr's status needs Mastra Code 0.50.0 or newer. Older versions can leave
   a pane `idle` while it works; Werkbank then reads the busy footer
   (`• working … esc to interrupt`) from the screen and counts it as working.
-- Even on 0.50.0, Herdr shows `working` while an agent waits on a question, and
-  keeps `working` after a goal-mode turn stops to wait for you. Werkbank finds
-  questions on the screen (`?`), but such a goal pane shows as working and then
-  stalled.
+- On Mastra Code 0.50.0, Herdr shows `working` while an agent waits on a
+  question; 0.50.1 and newer report it as `blocked`. Either way Werkbank reads
+  the question from the screen (`?`). A goal-mode turn that stops to wait for
+  you can still keep `working` and then show as stalled.
 - Herdr can also keep `working` after a turn the PR-merged notice started. When
   the PR is merged and the screen has no busy footer, Werkbank counts the agent
   as idle and lists it under Merged.

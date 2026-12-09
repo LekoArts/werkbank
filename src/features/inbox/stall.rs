@@ -89,14 +89,13 @@ pub fn reported_quiet(screen: &str) -> Option<Duration> {
     const MARKER: &str = "no output for ";
     let line = screen.lines().rev().find(|l| is_status_line(l))?;
     let rest = &line[line.find(MARKER)? + MARKER.len()..];
-    let token: String = rest
-        .chars()
-        .take_while(|c| c.is_ascii_alphanumeric() || *c == '.')
-        .collect();
-    parse_duration(&token)
+    // Mastra Code 0.51+ spaces the units (`1h 5m`, `2d 3h`); older ones didn't (`6m30s`).
+    rest.split_whitespace()
+        .map_while(parse_duration)
+        .reduce(|a, b| a.saturating_add(b))
 }
 
-/// Parses `6m`, `45s`, `1h`, `6m30s`, `1.5m`, `250ms`.
+/// Parses `6m`, `45s`, `1h`, `2d`, `6m30s`, `1.5m`, `250ms`.
 fn parse_duration(token: &str) -> Option<Duration> {
     let chars: Vec<char> = token.chars().collect();
     let mut i = 0;
@@ -111,7 +110,8 @@ fn parse_duration(token: &str) -> Option<Duration> {
                 "ms" => 0.001,
                 "s" => 1.0,
                 "m" => 60.0,
-                _ => 3600.0,
+                "h" => 3600.0,
+                _ => 86400.0,
             };
         i = end;
     }
@@ -122,7 +122,7 @@ fn parse_duration(token: &str) -> Option<Duration> {
     Duration::try_from_secs_f64(total).ok()
 }
 
-/// Removes `\b(\d+(\.\d+)?(ms|s|m|h))+\b` tokens, e.g. `7s`, `1.5m`, `6m53s`.
+/// Removes `\b(\d+(\.\d+)?(ms|s|m|h|d))+\b` tokens, e.g. `7s`, `1.5m`, `6m53s`, `2d`.
 fn strip_durations(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let word = |c: char| c.is_alphanumeric() || c == '_';
@@ -159,7 +159,7 @@ fn duration_end(chars: &[char], start: usize) -> Option<usize> {
     }
     match (chars.get(i), chars.get(i + 1)) {
         (Some('m'), Some('s')) => Some(i + 2),
-        (Some('s' | 'm' | 'h'), _) => Some(i + 1),
+        (Some('s' | 'm' | 'h' | 'd'), _) => Some(i + 1),
         _ => None,
     }
 }
@@ -393,6 +393,22 @@ mod tests {
         assert_eq!(
             reported_quiet(" • working 9m · no output for 6m30s · esc to interrupt"),
             Some(Duration::from_secs(390))
+        );
+        // Mastra Code 0.51+: spaced units, days, `<1m`.
+        let spaced = |t: &str| {
+            reported_quiet(&format!(
+                " • working  1h 2m · no output for {t} · 90 tok/s · esc to interrupt"
+            ))
+        };
+        assert_eq!(spaced("1h 5m"), Some(Duration::from_secs(3900)));
+        assert_eq!(
+            spaced("2d 3h"),
+            Some(Duration::from_secs(2 * 86400 + 3 * 3600))
+        );
+        assert_eq!(spaced("<1m"), None);
+        assert_eq!(
+            normalize("⠏ Running tests 1h 20m\n  1d 2h idle"),
+            normalize("⠙ Running tests 1h 21m\n  1d 3h idle")
         );
         assert_eq!(reported_quiet(&screen("mc-working-a.txt")), None);
         // Only the status line counts, not output that happens to say it.

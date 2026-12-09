@@ -797,9 +797,12 @@ impl<R: Runner> Watcher<R> {
         now: Instant,
     ) -> Result<AgentSnapshot> {
         let pane = info.pane_id.as_str();
-        // A pending ask_user question has been seen reported as idle, done and
-        // working, so every non-blocked status gets a visible-screen check.
-        if matches!(info.agent_status.as_str(), "idle" | "done" | "working") {
+        // A pending ask_user question has been seen reported as idle, done,
+        // working and (Mastra Code 0.50.1+) blocked; the screen has its text.
+        if matches!(
+            info.agent_status.as_str(),
+            "idle" | "done" | "working" | "blocked"
+        ) {
             if self.ask.read_due(pane, now) {
                 self.guard()?;
                 let screen = self
@@ -2196,6 +2199,13 @@ pub(crate) mod tests {
                 {"pane_id":"w2:p1","workspace_id":"w2","tab_id":"w2:t1","agent":"mastracode",
                  "agent_status":"blocked","cwd":"/wt/x","state_change_seq":1}]}}"#,
         );
+        w.herdr.runner.set(
+            &[
+                "herdr", "pane", "read", "w2:p1", "--source", "visible", "--lines", "60",
+            ],
+            None,
+            "",
+        );
         let mut w = w;
         let t0 = Instant::now();
         let probes = |w: &Watcher<FakeRunner>| {
@@ -2923,7 +2933,8 @@ pub(crate) mod tests {
             let t0 = Instant::now();
             let state = w.tick(t0).unwrap();
             w.tick(t0 + Duration::from_secs(30)).unwrap();
-            assert_eq!(state.agents[0].asking, status != "blocked", "{status}");
+            assert!(state.agents[0].asking, "{status}");
+            assert_eq!(state.agents[0].question.as_deref(), Some("Pick a color"));
             assert!(notify_calls(&w).is_empty(), "{status}");
         }
     }

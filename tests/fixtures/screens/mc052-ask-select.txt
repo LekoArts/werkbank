@@ -1,0 +1,34 @@
+mastracode --new
+
+askprobe
+➜ mastracode --new
+
+    ⣠⣶⣶⣄  ⣠⣶⣶⣄      Mastra Code v0.52.0
+    ⢻⣿⣿⣿  ⣿⣿⣿⡟
+  ⢀⣀ ⠈⠻⣿⣄⣠⣿⠟⢻⣷⣀⡀    Project: askprobe
+ ⢰⣿⣿⣿⡄ ⣿⣿⣿⣿ ⢸⣿⣿⣿⡆   Resource ID: askprobe-2a4bc62f2c58
+ ⠈⠻⠿⠟⠁ ⠙⠿⠿⠋ ⠈⠻⠿⠟⠁
+
+   shift+tab  cycle modes ·  /help  info & shortcuts
+
+
+  Test of the ask_user tool, do nothing else. 1) ask_user question 'Pick a color' with options Red and Blue. 2)
+  ask_user question 'Pick toppings' with options Cheese, Ham, Olives and multiSelect true. 3) ask_user question 'Name
+  a fruit' with no options. Then reply 'done'.
+
+
+ Created thread: c0a3c856-9c15-4bd7-82e7-1e0f85502771
+
+▎ Pick a color
+▎
+▎ Pick an answer below
+
+ • working  2s · esc to interrupt
+
+ → Red
+   Blue
+   ✎ Custom response...
+
+ Enter to select · Esc to skip
+
+ build · anthropic/claude-opus-5-5 · 0.1/120k 0% · /private/tmp/tower-proof-1796811455/askprobe
