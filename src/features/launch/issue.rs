@@ -185,7 +185,9 @@ pub fn prepare_worktree<R: Runner>(
     })
 }
 
-/// Runs `mastracode` in `pane` and waits for it to report idle.
+/// Runs `mastracode --new` in `pane` and waits for it to report idle. `--new`
+/// (Mastra Code 0.52+) starts a fresh thread: in an existing checkout plain
+/// `mastracode` would resume the thread another agent there may be using.
 pub fn start_agent<R: Runner>(
     herdr: &Herdr<R>,
     pane: &str,
@@ -194,7 +196,7 @@ pub fn start_agent<R: Runner>(
     guard: Guard,
 ) -> Result<()> {
     guard()?;
-    herdr.pane_run(pane, "mastracode")?;
+    herdr.pane_run(pane, "mastracode --new")?;
     for attempt in 0..wait.attempts {
         if attempt > 0 {
             std::thread::sleep(wait.interval);
@@ -340,7 +342,11 @@ mod tests {
     fn launch_runner() -> FakeRunner {
         let f = FakeRunner::new();
         f.ok(&CREATE, None, WORKTREE)
-            .ok(&["herdr", "pane", "run", "w2:p1", "mastracode"], None, "")
+            .ok(
+                &["herdr", "pane", "run", "w2:p1", "mastracode --new"],
+                None,
+                "",
+            )
             .ok(
                 &["herdr", "agent", "list"],
                 None,
@@ -400,7 +406,11 @@ mod tests {
     fn no_prompt_when_mastracode_never_reports_ready() {
         let f = FakeRunner::new();
         f.ok(&CREATE, None, WORKTREE)
-            .ok(&["herdr", "pane", "run", "w2:p1", "mastracode"], None, "")
+            .ok(
+                &["herdr", "pane", "run", "w2:p1", "mastracode --new"],
+                None,
+                "",
+            )
             .ok(
                 &["herdr", "agent", "list"],
                 None,

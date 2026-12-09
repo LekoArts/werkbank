@@ -281,9 +281,11 @@ URL first.
 
 ## Limits
 
-- Herdr's status needs Mastra Code 0.50.0 or newer. Older versions can leave
-  a pane `idle` while it works; Werkbank then reads the busy footer
-  (`• working … esc to interrupt`) from the screen and counts it as working.
+- Werkbank needs Mastra Code 0.52.0 or newer: the Inbox starts agents with
+  `mastracode --new`, so they never resume another agent's thread. Herdr's
+  status needs 0.50.0 or newer. Older versions can leave a pane `idle` while
+  it works; Werkbank then reads the busy footer (`• working … esc to
+  interrupt`) from the screen and counts it as working.
 - On Mastra Code 0.50.0, Herdr shows `working` while an agent waits on a
   question; 0.50.1 and newer report it as `blocked`. Either way Werkbank reads
   the question from the screen (`?`). A goal-mode turn that stops to wait for

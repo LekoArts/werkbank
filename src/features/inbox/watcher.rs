@@ -4067,7 +4067,7 @@ pub(crate) mod tests {
         };
         a.herdr
             .runner
-            .ok(&["herdr", "pane", "run", pane, "mastracode"], None, "")
+            .ok(&["herdr", "pane", "run", pane, "mastracode --new"], None, "")
             .ok(
                 &["herdr", "agent", "list"],
                 None,
@@ -4239,7 +4239,7 @@ pub(crate) mod tests {
                 None,
                 include_str!("../../../tests/fixtures/worktree-create.json"),
             )
-            .ok(&["herdr", "pane", "run", "w2:p1", "mastracode"], None, "")
+            .ok(&["herdr", "pane", "run", "w2:p1", "mastracode --new"], None, "")
             .ok(
                 &["herdr", "agent", "list"],
                 None,
