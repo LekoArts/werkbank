@@ -394,7 +394,7 @@ mod tests {
             argvs,
             [
                 CREATE.join(" "),
-                "herdr pane run w2:p1 mastracode".to_string(),
+                "herdr pane run w2:p1 mastracode --new".to_string(),
                 "herdr agent list".to_string(),
                 "herdr agent list".to_string(),
                 prompt_argv.join(" "),
