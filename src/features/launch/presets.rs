@@ -53,7 +53,8 @@ impl Context {
 }
 
 /// New tab labelled `mc` in the current workspace, at the focused pane's cwd,
-/// running `mastracode`. Returns the new pane id.
+/// running `mastracode --new` so it never resumes a thread another pane in
+/// that folder is using. Returns the new pane id.
 pub fn launch_tab<R: Runner>(herdr: &Herdr<R>, ctx: &Context, workspace: &str) -> Result<String> {
     let workspace = if workspace.is_empty() {
         ctx.workspace_id.as_str()
@@ -67,7 +68,7 @@ pub fn launch_tab<R: Runner>(herdr: &Herdr<R>, ctx: &Context, workspace: &str) -
         .cwd()
         .ok_or_else(|| anyhow!("no cwd in the plugin context"))?;
     let pane = herdr.tab_create(workspace, cwd, "mc", true)?;
-    herdr.pane_run(&pane, "mastracode")?;
+    herdr.pane_run(&pane, "mastracode --new")?;
     Ok(pane)
 }
 
@@ -341,7 +342,7 @@ mod tests {
             None,
             r#"{"id":"x","result":{"type":"tab_created","root_pane":{"pane_id":"w1:p7"},"tab":{"tab_id":"w1:t4"}}}"#,
         )
-        .ok(&["herdr", "pane", "run", "w1:p7", "mastracode"], None, "");
+        .ok(&["herdr", "pane", "run", "w1:p7", "mastracode --new"], None, "");
         let herdr = Herdr::with_bin(f, "herdr");
         let ctx = Context {
             workspace_id: "w9".into(),
@@ -353,7 +354,7 @@ mod tests {
             herdr.runner.argvs(),
             vec![
                 "herdr tab create --workspace w1 --cwd /repo --label mc --focus",
-                "herdr pane run w1:p7 mastracode",
+                "herdr pane run w1:p7 mastracode --new",
             ]
         );
     }

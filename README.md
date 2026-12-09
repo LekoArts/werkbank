@@ -281,8 +281,8 @@ URL first.
 
 ## Limits
 
-- Werkbank needs Mastra Code 0.52.0 or newer: the Inbox starts agents with
-  `mastracode --new`, so they never resume another agent's thread. Herdr's
+- Werkbank needs Mastra Code 0.52.0 or newer: the Inbox and `prefix+m` start
+  agents with `mastracode --new`, so they never resume another agent's thread. Herdr's
   status needs 0.50.0 or newer. Older versions can leave a pane `idle` while
   it works; Werkbank then reads the busy footer (`• working … esc to
   interrupt`) from the screen and counts it as working.
