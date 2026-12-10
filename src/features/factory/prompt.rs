@@ -91,7 +91,7 @@ fn default_prompts() -> Vec<Prompt> {
         Prompt::new(
             "Linear issue → PR",
             Role::Issue,
-            "Understand the requirements in this ticket and become an expert on its topics. Move from triaging to finished PR ready for review by yourself. Between steps run adversarial reviews to check your own work. Verify each finding against current code. Fix only still-valid issues, skip the rest with a brief reason, keep changes minimal, and validate.\n{ref}",
+            "Read the complete issue and all its comments, understand the requirements in this ticket and become an expert on its topics. Move from triaging to finished PR ready for review by yourself. Between steps run adversarial reviews to check your own work. Verify each finding against current code. Fix only still-valid issues, skip the rest with a brief reason, keep changes minimal, and validate.\n{ref}",
         ),
         Prompt::new(
             "Linear issues → one PR",
