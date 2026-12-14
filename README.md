@@ -133,8 +133,8 @@ The Factory tab lists every prompt except `issue-batch`. It asks for a URL
 first unless the prompt is `free` and has no `{ref}`. `{ref}` is one URL and
 `{refs}` is one URL per line. Without a placeholder, the URL goes on its own
 last line. Every message, prompt, typed or draft, ends with one more line:
-"Run this as a user session, not a work item, but still go through planning,
-building, self-review and a PR." The signature appears as a small line under
+"Run this as a user session (not a side session), not a work item, but still
+go through planning, building, self-review and a PR." The signature appears as a small line under
 the Slack message; set `""` to drop it.
 
 Slack refuses a message body over 3000 characters, counted with the mention

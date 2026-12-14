@@ -80,7 +80,7 @@ pub const DEFAULT_SIGNATURE: &str = "Sent via werkbank";
 
 /// Ends every message's body, so Factory works in the sender's own session.
 pub const SESSION_NOTE: &str =
-    "Run this as a user session, not a work item, but still go through planning, building, self-review and a PR.";
+    "Run this as a user session (not a side session), not a work item, but still go through planning, building, self-review and a PR.";
 
 /// Slack's limit for a section block's text; the body is one section.
 pub const SECTION_MAX: usize = 3000;
