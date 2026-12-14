@@ -2703,7 +2703,7 @@ fn draw_factory(frame: &mut Frame, app: &App, area: Rect) {
     if let Some(row) = rows.get(app.factory_selected) {
         let preview = match row {
             FactoryRow::Draft(d) => d.text.as_str(),
-            FactoryRow::Message => "Your own words, sent as-is with the mention and signature.",
+            FactoryRow::Message => "Your own words, sent as-is with the mention.",
             FactoryRow::Prompt(p) => p.text.as_str(),
         };
         frame.render_widget(
@@ -4886,7 +4886,10 @@ mod tests {
         assert!(want.body.contains(&issue.url), "{want:?}");
         let screen = render_h(&a, 30).join("\n");
         assert!(screen.contains("factory (slack) →"), "{screen}");
-        assert!(screen.contains("Sent via werkbank"), "{screen}");
+        assert!(
+            !screen.contains("Sent via"),
+            "no footer by default: {screen}"
+        );
         assert!(a.has_modal(), "q must not quit from the confirm");
         assert_eq!(
             a.on_key(KeyCode::Char('2')),
@@ -5212,12 +5215,10 @@ mod tests {
         assert_eq!(a.on_key(KeyCode::Enter), None, "nothing leaves before y");
         let want = Message {
             body: format!("<@U0FACTORY> hi {{ref}} 1\nsecond\nyes y\n{SESSION_NOTE}"),
-            signature: Some("Sent via werkbank".into()),
+            signature: None,
             thread: None,
         };
         assert_eq!(a.factory_confirm.as_ref().unwrap().message, want);
-        let screen = render_h(&a, 30).join("\n");
-        assert!(screen.contains("— Sent via werkbank"), "{screen}");
         a.on_paste("y");
         assert!(a.factory_confirm.is_some(), "a pasted y doesn't confirm");
         assert_eq!(

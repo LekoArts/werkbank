@@ -76,8 +76,6 @@ impl Prompt {
     }
 }
 
-pub const DEFAULT_SIGNATURE: &str = "Sent via werkbank";
-
 /// Ends every message's body, so Factory works in the sender's own session.
 pub const SESSION_NOTE: &str =
     "Run this as a user session, not a work item, but still go through planning, building, self-review and a PR.";
@@ -248,7 +246,7 @@ impl Factory {
         }
         Factory {
             prompts,
-            signature: signature.unwrap_or_else(|| DEFAULT_SIGNATURE.into()),
+            signature: signature.unwrap_or_default(),
             mention: mention.as_deref().and_then(normalize_mention),
             warning,
         }
@@ -347,7 +345,7 @@ mod tests {
     }
 
     #[test]
-    fn defaults_cover_every_role_with_the_default_signature() {
+    fn defaults_cover_every_role_without_a_signature() {
         let f = factory(None);
         assert_eq!(f.prompts.len(), 5);
         assert_eq!(f.warning, None);
@@ -359,7 +357,7 @@ mod tests {
             .unwrap(),
             Message {
                 body: format!("<@U0FACTORY> Review the following PR. Become an expert on its topics and give useful comments in the context of the PR. Submit them as one GitHub review with inline comments: approve if it is ready to merge, otherwise request changes. Do not leave plain comments.\nhttps://github.com/a/b/pull/7\n{SESSION_NOTE}"),
-                signature: Some("Sent via werkbank".into()),
+                signature: None,
                 thread: None,
             }
         );
@@ -432,7 +430,10 @@ mod tests {
 
     #[test]
     fn a_typed_message_keeps_its_braces_and_lines() {
-        let f = Factory::from_file(None, Some("U1".into()));
+        let f = Factory::from_file(
+            Some(r#"{"signature":"Sent via werkbank"}"#),
+            Some("U1".into()),
+        );
         let m = f.compose_message("  look at {ref}\nand this  ").unwrap();
         assert_eq!(m.body, noted("<@U1> look at {ref}\nand this"));
         assert_eq!(
@@ -502,7 +503,7 @@ mod tests {
             m.body,
             noted("<@U0FACTORY> &lt;!channel&gt; see *this* &amp; `that` &lt;https://x|y&gt;")
         );
-        assert_eq!(m.signature.as_deref(), Some(DEFAULT_SIGNATURE));
+        assert_eq!(m.signature.as_deref(), None);
     }
 
     #[test]
@@ -542,7 +543,7 @@ mod tests {
             m.thread.as_deref(),
             Some("Long task\nwith `@mastra/core` &amp; more")
         );
-        assert_eq!(m.signature.as_deref(), Some(DEFAULT_SIGNATURE));
+        assert_eq!(m.signature.as_deref(), None);
         assert_eq!(
             m.slack_len(),
             "Long task\nwith `@mastra/core` &amp; more".len()
@@ -552,8 +553,6 @@ mod tests {
             [
                 "<@U0FACTORY> Fix <it> fast. 🧵",
                 SESSION_NOTE,
-                "",
-                "— Sent via werkbank",
                 "",
                 "── in its thread ──",
                 "Long task",

@@ -101,6 +101,9 @@ Factory starts a session when someone whose Slack account is linked to Factory
 1. Create a Slack app with exactly one **user** token scope, `chat:write`, and
    install it. Use the user token: a bot token is rejected. With only that scope,
    a leaked token can post as you but cannot read anything.
+   Name the app `Werkbank` and set [`assets/werkbank-icon.png`](assets/werkbank-icon.png)
+   as its icon (**Basic Information → Display Information**). Slack shows
+   "Sent with Werkbank" and the icon next to your name on every message.
 2. Invite the Factory bot to your channel and link your Slack account in Factory.
 3. Set the three `SLACK_*` variables.
 
@@ -109,7 +112,7 @@ built-ins fill any role you leave out:
 
 ```json
 {
-  "signature": "Sent via werkbank",
+  "signature": "via my terminal",
   "prompts": [
     { "name": "Linear issue → PR", "role": "issue", "text": "Take {ref} to a PR ready for review." },
     { "name": "Linear issues → one PR", "role": "issue-batch", "text": "One PR for:\n{refs}" },
@@ -134,8 +137,8 @@ first unless the prompt is `free` and has no `{ref}`. `{ref}` is one URL and
 `{refs}` is one URL per line. Without a placeholder, the URL goes on its own
 last line. Every message, prompt, typed or draft, ends with one more line:
 "Run this as a user session, not a work item, but still go through planning,
-building, self-review and a PR." The signature appears as a small line under
-the Slack message; set `""` to drop it.
+building, self-review and a PR." There is no footer by default; set
+`signature` to add one as a small line under the Slack message.
 
 Slack refuses a message body over 3000 characters, counted with the mention
 and with `&` `<` `>` escaped. Werkbank refuses it first. Werkbank posts every
