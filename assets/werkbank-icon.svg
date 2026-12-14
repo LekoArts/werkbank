@@ -1,21 +1,56 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#cba6f7"/>
-      <stop offset="1" stop-color="#89b4fa"/>
+    <!-- night-terminal backdrop, lit from above -->
+    <radialGradient id="bg" cx="50%" cy="22%" r="85%">
+      <stop offset="0" stop-color="#3b3b54"/>
+      <stop offset="0.55" stop-color="#1e1e2e"/>
+      <stop offset="1" stop-color="#11111b"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#a6e3a1" stop-opacity="0.38"/>
+      <stop offset="1" stop-color="#a6e3a1" stop-opacity="0"/>
+    </radialGradient>
+    <!-- wood: light top face, warm front edge, legs in the top's shadow -->
+    <linearGradient id="top" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fde7c4"/>
+      <stop offset="1" stop-color="#f9d29a"/>
     </linearGradient>
+    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fab387"/>
+      <stop offset="1" stop-color="#ef9a68"/>
+    </linearGradient>
+    <linearGradient id="leg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b8683f"/>
+      <stop offset="0.22" stop-color="#d9824f"/>
+      <stop offset="1" stop-color="#e08d5a"/>
+    </linearGradient>
+    <radialGradient id="floor" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#000" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
   </defs>
+
   <rect width="1024" height="1024" fill="url(#bg)"/>
-  <g fill="#1e1e2e" transform="translate(0 -44)">
-    <!-- hammer lying on the bench: head, handle from its middle -->
-    <rect x="232" y="270" width="96" height="164" rx="20"/>
-    <rect x="300" y="332" width="420" height="44" rx="22"/>
-    <!-- tabletop -->
-    <rect x="152" y="434" width="720" height="104" rx="28"/>
-    <!-- legs -->
-    <rect x="212" y="520" width="96" height="324" rx="24"/>
-    <rect x="716" y="520" width="96" height="324" rx="24"/>
-    <!-- stretcher -->
-    <rect x="290" y="684" width="444" height="64" rx="22"/>
+
+  <g transform="translate(0 -8)">
+  <!-- floor shadow -->
+  <ellipse cx="512" cy="852" rx="340" ry="36" fill="url(#floor)"/>
+
+  <!-- legs and stretcher -->
+  <rect x="252" y="580" width="96" height="262" rx="20" fill="url(#leg)"/>
+  <rect x="676" y="580" width="96" height="262" rx="20" fill="url(#leg)"/>
+  <rect x="330" y="716" width="364" height="54" rx="16" fill="#c9784a"/>
+
+  <!-- top surface in slight perspective, then its front edge -->
+  <path d="M248 486 H776 L840 538 H184 Z" fill="url(#top)" stroke="url(#top)" stroke-width="20" stroke-linejoin="round"/>
+  <rect x="170" y="530" width="684" height="82" rx="20" fill="url(#front)"/>
+  <rect x="184" y="534" width="656" height="8" rx="4" fill="#fde7c4" opacity="0.55"/>
+
+  <!-- the workpiece: a terminal prompt -->
+  <ellipse cx="512" cy="360" rx="270" ry="170" fill="url(#glow)"/>
+  <g fill="none" stroke="#a6e3a1" stroke-width="72" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="352,230 470,330 352,430"/>
+    <line x1="560" y1="430" x2="684" y2="430"/>
+  </g>
   </g>
 </svg>
